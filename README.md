@@ -1,0 +1,49 @@
+# Burma Voice App · NLO
+
+မြန်မာ အသံထုတ် web app — Burmese text-to-speech with four engines.
+
+## Features
+- **Edge TTS** Thiha / Nilar — free, public
+- **Nara Mini v1** Shoon / Thazin / Ko Banyar / Htet Myat — offline ONNX,
+  Zero-style enhance (denoise, presence shelf, loudness normalize, tail trim)
+- **Gemini TTS** Kore / Charon / Puck / Fenrir … — each user supplies their
+  **own** API key in Settings (browser local storage only). Owner keys are
+  never in this repo and never serve strangers.
+- **Voice clone** — OpenVoice V2 ONNX timbre clone on a Nara base voice
+  (upload a clear reference WAV, 2s+)
+- Spoken-form helper: numbers → Burmese words, ကျွန်မ→ကျမ respelling, Latin hints
+- Speed presets ပုံပြင် 0.90 / ပုံမှန် 1.00 / သတင်း 1.05 / ကြော်ငြာ 1.10 + slider
+- Long-text chunking with real per-chunk progress (waveform), play/pause,
+  MP3/WAV download, history, sample texts
+- Liquid Glass silver + smoked UI, phone-first, bottom-sheet pickers
+
+## Run locally
+```bash
+pip install -r requirements.txt
+python scripts/download_models.py --voice Thazin   # ~190MB per Nara voice
+python scripts/download_models.py --all --clone    # all voices + clone (~920MB)
+uvicorn app.main:app --reload --port 8000
+# open http://localhost:8000
+```
+Edge voices work with no model download. Nara/clone need the models above.
+
+## Deploy (Render)
+`render.yaml` is included: build installs deps + downloads Thazin,
+start runs uvicorn on `$PORT`. Add more voices by changing the build command
+to `--all --clone` (watch disk/RAM on free tier; Edge-only is lightest).
+
+Public-edition rule: free Edge voices for everyone; Gemini only with the
+visitor's own key. Do not add owner keys to env for public serving.
+
+## API
+- `GET /api/health`, `GET /api/voices`
+- `POST /api/tts` (form: engine, voice, text, speed, spoken, reference file;
+  header `X-Gemini-Key` for Gemini)
+- `POST /api/spoken-form`
+
+## Attribution
+Uses Nara Mini v1 by Nara contributors, a Kokoro-based Burmese and English
+speech model. https://naraaudio.app — https://huggingface.co/YeeNyunn/nara-mini-v1
+Licensed under Apache 2.0; see `app/frontend/LICENSE` and `app/frontend/NOTICE`.
+Enhance frontend packaging: amkyawdev/zero-onnx-myanmar (Apache-2.0).
+OpenVoice V2 by MyShell.ai (MIT), ONNX conversion Hinotsuba/OpenVoice-ONNX-v2.

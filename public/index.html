@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="my"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Burma Voice · NLO</title>
+<style>
+:root{--bg:#101216;--ink:#f4f6f8;--muted:#aeb6c0;--accent:#ffd740;--glass:rgba(255,255,255,.08);
+--glass2:rgba(255,255,255,.13);--line:rgba(255,255,255,.16);--r:20px;
+--text-heading:1.35rem;--text-body:1rem;--text-sm:.875rem}
+*{box-sizing:border-box}html,body{margin:0}
+body{font-family:"Padauk","Noto Sans Myanmar",system-ui,sans-serif;color:var(--ink);min-height:100dvh;
+background:
+ radial-gradient(60rem 30rem at 15% -10%,rgba(200,212,228,.35),transparent 60%),
+ radial-gradient(50rem 26rem at 110% 10%,rgba(255,215,64,.14),transparent 55%),
+ linear-gradient(160deg,#2a2f38,#101216 55%,#171a20);background-attachment:fixed}
+.wrap{max-width:760px;margin:0 auto;padding:18px 16px 110px}
+header{display:flex;align-items:center;gap:12px;padding:6px 2px 14px}
+.logo{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-weight:800;
+background:linear-gradient(145deg,#e8edf3,#9aa6b5);color:#14171c;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+h1{font-size:1.6rem;margin:0;letter-spacing:-.02em}h1 small{display:block;font-size:var(--text-sm);color:var(--muted);font-weight:400}
+.iconbtn{margin-left:auto;background:var(--glass);border:1px solid var(--line);color:var(--ink);
+border-radius:14px;padding:10px 14px;font:inherit;cursor:pointer;backdrop-filter:blur(14px)}
+.panel{background:var(--glass);border:1px solid var(--line);border-radius:var(--r);
+backdrop-filter:blur(18px) saturate(1.3);box-shadow:0 18px 44px rgba(0,0,0,.35);padding:16px;margin-bottom:14px}
+textarea{width:100%;min-height:150px;resize:vertical;background:rgba(0,0,0,.28);color:var(--ink);
+border:1px solid var(--line);border-radius:14px;padding:14px;font:inherit;font-size:1.05rem;line-height:1.7}
+textarea:focus{outline:2px solid var(--accent)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.count{color:var(--muted);font-size:var(--text-sm);margin-left:auto;font-variant-numeric:tabular-nums}
+.seg{display:flex;background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:14px;padding:4px;gap:4px}
+.seg button{flex:1;border:0;background:transparent;color:var(--muted);padding:10px 4px;border-radius:10px;
+font:inherit;font-weight:600;cursor:pointer;transition:background .18s,color .18s}
+.seg button.on{background:linear-gradient(145deg,#e8edf3,#aeb9c8);color:#14171c}
+.pick{flex:1;min-width:150px;text-align:left;background:rgba(0,0,0,.28);border:1px solid var(--line);
+color:var(--ink);border-radius:14px;padding:12px 14px;font:inherit;cursor:pointer}
+.pick small{display:block;color:var(--muted);font-size:var(--text-sm)}
+label.lbl{font-size:var(--text-sm);color:var(--muted);display:block;margin:14px 0 8px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.switch{display:flex;align-items:center;gap:10px;cursor:pointer}
+.switch input{width:20px;height:20px;accent-color:var(--accent)}
+.cta{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));
+width:min(728px,calc(100% - 32px));display:flex;gap:10px;z-index:5}
+.cta button{border:0;border-radius:16px;padding:16px;font:inherit;font-weight:800;font-size:1.05rem;cursor:pointer}
+#speak{flex:1;background:linear-gradient(145deg,#ffe082,var(--accent));color:#1a1600;box-shadow:0 14px 34px rgba(255,215,64,.25)}
+#speak:disabled{opacity:.55}
+.cta .ghost{background:var(--glass2);color:var(--ink);border:1px solid var(--line);backdrop-filter:blur(14px)}
+.wave{display:none;align-items:flex-end;gap:3px;height:44px;justify-content:center;padding:6px 0}
+.wave.on{display:flex}
+.wave i{width:5px;border-radius:3px;background:var(--accent);animation:w 0.9s ease-in-out infinite}
+@keyframes w{0%,100%{height:8px}50%{height:38px}}
+#status{color:var(--muted);font-size:var(--text-sm);text-align:center;min-height:1.4em}
+#status.err{color:#ff9a8a}
+.sheet{position:fixed;inset:0;background:rgba(5,6,8,.6);display:none;z-index:9}
+.sheet.on{display:block}
+.sheet .box{position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:min(760px,100%);
+background:#1d2129;border:1px solid var(--line);border-bottom:0;border-radius:24px 24px 0 0;padding:18px;
+max-height:82dvh;overflow:auto}
+.sheet h2{font-size:var(--text-heading);margin:0 0 12px}
+.opt{display:flex;width:100%;text-align:left;gap:10px;background:var(--glass);border:1px solid var(--line);
+color:var(--ink);border-radius:14px;padding:14px;margin-bottom:8px;font:inherit;cursor:pointer}
+.opt small{color:var(--muted);display:block}.opt .tick{margin-left:auto;color:var(--accent);font-weight:800}
+input[type=password],input[type=text]{width:100%;background:rgba(0,0,0,.3);border:1px solid var(--line);
+color:var(--ink);border-radius:12px;padding:12px;font:inherit}
+.btn{background:var(--glass2);border:1px solid var(--line);color:var(--ink);border-radius:12px;
+padding:11px 16px;font:inherit;font-weight:700;cursor:pointer}
+.hist{display:flex;flex-direction:column;gap:8px}
+.hist div{display:flex;gap:10px;align-items:center;background:rgba(0,0,0,.22);border:1px solid var(--line);
+border-radius:12px;padding:10px 12px;font-size:var(--text-sm)}
+.hist span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.samples{display:flex;gap:8px;flex-wrap:wrap}
+.samples button{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:999px;
+padding:7px 12px;font:inherit;font-size:var(--text-sm);cursor:pointer}
+@media (prefers-reduced-motion:reduce){.wave i{animation:none;height:20px}}
+</style></head><body>
+<div class="wrap">
+<header><div class="logo">NLO</div>
+<h1>Burma Voice<small>မြန်မာ အသံထုတ် app · NLO</small></h1>
+<button class="iconbtn" id="openSettings">Settings</button></header>
+
+<section class="panel">
+<textarea id="text" placeholder="ဖတ်စေချင်တဲ့ စာသား ဒီမှာ ရေးပါ…"></textarea>
+<div class="row" style="margin-top:10px">
+<div class="samples">
+<button data-sample="မင်္ဂလာပါ သူငယ်ချင်း။ ဒီနေ့ video အသစ် တစ်ပုဒ် လုပ်မယ်၊ ၁၀,၀၀၀ လောက် ကြည့်တဲ့သူ ရှိရင် ပျော်စရာပဲနော်။">နမူနာ ၁</button>
+<button data-sample="ကျွန်မ ဒီနေ့ ဈေးသွားပြီး ဟင်းချက်ဖို့ အသီးအရွက်တွေ ဝယ်လာတယ်။">နမူနာ ၂</button>
+<button data-sample="ပုံပြင် တစ်ပုဒ် ပြောပြမယ်။ ဟိုးရှေးရှေးတုန်းက ရွာလေးတစ်ရွာမှာ ကောင်လေးတစ်ယောက် ရှိသတဲ့။">ပုံပြင်</button>
+</div><span class="count" id="count">0 လုံး</span></div>
+</section>
+
+<section class="panel">
+<label class="lbl" style="margin-top:0">အသံအင်ဂျင်</label>
+<div class="seg" id="engines">
+<button data-e="edge" class="on">Edge · Free</button><button data-e="nara">Nara</button>
+<button data-e="gemini">Gemini</button><button data-e="clone">Clone</button></div>
+
+<label class="lbl">အသံ</label>
+<div class="row"><button class="pick" id="voicePick"><small>အသံ ရွေးပါ</small><b id="voiceName">Thiha</b></button></div>
+
+<div id="cloneBox" style="display:none">
+<label class="lbl">Clone reference အသံ (WAV, ၂ စက္ကန့်အထက်)</label>
+<div class="row"><input type="file" id="refFile" accept="audio/wav,audio/*">
+<span id="refName" style="color:var(--muted);font-size:var(--text-sm)">မတင်ရသေးဘူး</span></div></div>
+
+<label class="lbl">အမြန်နှုန်း</label>
+<div class="seg" id="presets">
+<button data-s="0.90">ပုံပြင်</button><button data-s="1.00" class="on">ပုံမှန်</button>
+<button data-s="1.05">သတင်း</button><button data-s="1.10">ကြော်ငြာ</button></div>
+<div class="row" style="margin-top:10px"><input type="range" id="speed" min="0.5" max="1.5" step="0.01" value="1">
+<b id="speedVal">1.00×</b></div>
+
+<label class="lbl">အသံထွက် ပြင်ဆင်မှု</label>
+<label class="switch"><input type="checkbox" id="spoken" checked>
+<span>ပြောသလို ဖတ်ပါ (ဂဏန်း→စကားလုံး၊ ကျွန်မ→ကျမ)</span></label>
+</section>
+
+<section class="panel">
+<div class="wave" id="wave"></div><p id="status">အဆင်သင့်ပါ</p>
+<audio id="player" controls style="width:100%;display:none"></audio>
+</section>
+
+<section class="panel"><label class="lbl" style="margin-top:0">မှတ်တမ်း</label>
+<div class="hist" id="history"><span style="color:var(--muted);font-size:var(--text-sm)">မရှိသေးဘူး</span></div></section>
+
+<footer style="color:var(--muted);font-size:var(--text-sm);text-align:center">
+NLO · Nara Mini v1 (Apache-2.0) · OpenVoice (MIT)</footer>
+</div>
+
+<div class="cta"><button id="speak">အသံထုတ်မယ်</button>
+<button class="ghost" id="download" disabled>Download</button></div>
+
+<div class="sheet" id="voiceSheet"><div class="box"><h2>အသံ ရွေးပါ</h2><div id="voiceList"></div>
+<button class="btn" data-close>ပိတ်မယ်</button></div></div>
+
+<div class="sheet" id="settingsSheet"><div class="box"><h2>Settings</h2>
+<label class="lbl">Gemini API key (ကိုယ့် key သာ၊ browser ထဲမှာပဲ သိမ်းတယ်)</label>
+<input type="password" id="geminiKey" placeholder="AIza…">
+<div class="row" style="margin-top:14px"><button class="btn" id="saveSettings">သိမ်းမယ်</button>
+<button class="btn" id="resetSettings">Reset</button>
+<button class="btn" data-close>ပိတ်မယ်</button></div></div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const VOICES={edge:[["thiha","Thiha","ယောက်ျားသံ · Free"],["nilar","Nilar","မိန်းမသံ · Free"]],
+nara:[["shoon","Shoon","မိန်းမသံ"],["thazin","Thazin","မိန်းမသံ"],["ko-banyar","Ko Banyar","ယောက်ျားသံ"],["htet-myat","Htet Myat","ယောက်ျားသံ"]],
+gemini:["Kore","Charon","Puck","Fenrir","Aoede","Leda","Orus","Zephyr"].map(v=>[v,v,"Gemini · ကိုယ့် key လို"]),
+clone:[["thazin","Thazin base","ကိုယ့်အသံရောင် ပြောင်းမယ်"],["shoon","Shoon base",""],["ko-banyar","Ko Banyar base",""],["htet-myat","Htet Myat base",""]]};
+let engine="edge",voice="thiha",lastBlob=null,history=[];
+for(let i=0;i<28;i++){const b=document.createElement("i");b.style.animationDelay=(i*0.045)+"s";$("wave").appendChild(b)}
+$("text").addEventListener("input",e=>$("count").textContent=e.target.value.length+" လုံး");
+document.querySelectorAll("[data-sample]").forEach(b=>b.onclick=()=>{$("text").value=b.dataset.sample;$("text").dispatchEvent(new Event("input"))});
+function setEngine(e){engine=e;document.querySelectorAll("#engines button").forEach(b=>b.classList.toggle("on",b.dataset.e===e));
+voice=VOICES[e][0][0];$("voiceName").textContent=VOICES[e][0][1];
+$("cloneBox").style.display=e==="clone"?"block":"none"}
+document.querySelectorAll("#engines button").forEach(b=>b.onclick=()=>setEngine(b.dataset.e));
+$("voicePick").onclick=()=>{$("voiceList").innerHTML=VOICES[engine].map(([v,n,d])=>
+`<button class="opt" data-v="${v}"><span><b>${n}</b><small>${d}</small></span>${v===voice?'<span class="tick">✓</span>':""}</button>`).join("");
+document.querySelectorAll("#voiceList .opt").forEach(o=>o.onclick=()=>{voice=o.dataset.v;
+$("voiceName").textContent=VOICES[engine].find(x=>x[0]===voice)[1];closeSheets()});
+$("voiceSheet").classList.add("on")};
+function closeSheets(){document.querySelectorAll(".sheet").forEach(s=>s.classList.remove("on"))}
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=closeSheets);
+document.querySelectorAll(".sheet").forEach(s=>s.addEventListener("click",e=>{if(e.target===s)closeSheets()}));
+$("openSettings").onclick=()=>{$("geminiKey").value=localStorage.getItem("geminiKey")||"";$("settingsSheet").classList.add("on")};
+$("saveSettings").onclick=()=>{localStorage.setItem("geminiKey",$("geminiKey").value.trim());closeSheets();say("သိမ်းပြီးပြီ")};
+$("resetSettings").onclick=()=>{localStorage.removeItem("geminiKey");$("geminiKey").value="";say("Reset လုပ်ပြီးပြီ")};
+document.querySelectorAll("#presets button").forEach(b=>b.onclick=()=>{
+document.querySelectorAll("#presets button").forEach(x=>x.classList.toggle("on",x===b));
+$("speed").value=b.dataset.s;$("speedVal").textContent=(+b.dataset.s).toFixed(2)+"×"});
+$("speed").oninput=e=>$("speedVal").textContent=(+e.target.value).toFixed(2)+"×";
+$("refFile").onchange=e=>$("refName").textContent=e.target.files[0]?.name||"မတင်ရသေးဘူး";
+function say(m,err){$("status").textContent=m;$("status").className=err?"err":""}
+function chunks(t,limit=280){const parts=t.split(/(?<=[။.!?\n])\s*/).filter(Boolean);const out=[];let cur="";
+for(const p of parts){if(cur&&cur.length+1+p.length>limit){out.push(cur);cur=p}else cur=(cur+" "+p).trim()}
+if(cur)out.push(cur);return out.length?out:[t]}
+async function mergeWav(blobs){const ctx=new AudioContext();const bufs=[];
+for(const b of blobs)bufs.push(await ctx.decodeAudioData(await b.arrayBuffer()));
+const sr=bufs[0].sampleRate,len=bufs.reduce((a,b)=>a+b.length,0);
+const out=ctx.createBuffer(1,len,sr);const ch=out.getChannelData(0);let off=0;
+for(const b of bufs){ch.set(b.getChannelData(0),off);off+=b.length}
+const wav=new DataView(new ArrayBuffer(44+len*2));const ws=(o,s)=>[...s].forEach((c,i)=>wav.setUint8(o+i,c.charCodeAt(0)));
+ws(0,"RIFF");wav.setUint32(4,36+len*2,true);ws(8,"WAVEfmt ");wav.setUint32(16,16,true);
+wav.setUint16(20,1,true);wav.setUint16(22,1,true);wav.setUint32(24,sr,true);wav.setUint32(28,sr*2,true);
+wav.setUint16(32,2,true);wav.setUint16(34,16,true);ws(36,"data");wav.setUint32(40,len*2,true);
+for(let i=0;i<len;i++)wav.setInt16(44+i*2,Math.max(-1,Math.min(1,ch[i]))*32767,true);
+return new Blob([wav],{type:"audio/wav"})}
+$("speak").onclick=async()=>{
+const text=$("text").value.trim();
+if(!text)return say("စာသား အရင် ရေးပေးပါ",1);
+if(engine==="gemini"&&!localStorage.getItem("geminiKey"))return say("Gemini key မထည့်ရသေးဘူး — Settings မှာ ထည့်ပါ",1);
+if(engine==="clone"&&!$("refFile").files[0])return say("Clone reference အသံဖိုင် အရင် တင်ပေးပါ",1);
+$("speak").disabled=true;$("wave").classList.add("on");
+try{const parts=engine==="edge"?[text]:chunks(text);const blobs=[];
+for(let i=0;i<parts.length;i++){say(`အသံထုတ်နေတယ်… ${i+1}/${parts.length}`);
+const fd=new FormData();fd.append("engine",engine);fd.append("voice",voice);
+fd.append("text",parts[i]);fd.append("speed",$("speed").value);
+fd.append("spoken",$("spoken").checked);
+if(engine==="clone")fd.append("reference",$("refFile").files[0]);
+const h={};if(engine==="gemini")h["X-Gemini-Key"]=localStorage.getItem("geminiKey");
+const r=await fetch("/api/tts",{method:"POST",body:fd,headers:h});
+if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.detail||"အသံထုတ်လို့ မရဘူး")}
+blobs.push(await r.blob())}
+lastBlob=blobs.length===1?blobs[0]:await mergeWav(blobs);
+const url=URL.createObjectURL(lastBlob);const p=$("player");
+p.src=url;p.style.display="block";await p.play().catch(()=>{});
+$("download").disabled=false;say("ပြီးပြီ ✓");
+history.unshift({text:text.slice(0,60),engine,voice,url});renderHistory();
+}catch(e){say(e.message,1)}finally{$("speak").disabled=false;$("wave").classList.remove("on")}};
+function renderHistory(){$("history").innerHTML=history.map((h,i)=>
+`<div><span>${h.engine} · ${h.voice} — ${h.text}</span><button class="btn" data-h="${i}">ဖွင့်မယ်</button></div>`).join("");
+document.querySelectorAll("[data-h]").forEach(b=>b.onclick=()=>{const p=$("player");
+p.src=history[b.dataset.h].url;p.style.display="block";p.play()})}
+$("download").onclick=()=>{if(!lastBlob)return;const a=document.createElement("a");
+a.href=URL.createObjectURL(lastBlob);
+a.download="burma-voice."+(lastBlob.type.includes("mpeg")?"mp3":"wav");a.click()};
+</script></body></html>
