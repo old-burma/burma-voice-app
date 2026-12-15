@@ -27,6 +27,13 @@ uvicorn app.main:app --reload --port 8000
 ```
 Edge voices work with no model download. Nara/clone need the models above.
 
+## Web app (GitHub Pages)
+**https://old-burma.github.io/burma-voice-app/** — static version in `docs/`,
+runs entirely in the browser: Edge Thiha/Nilar free (direct websocket),
+Gemini voices with your own API key (local storage only), spoken-form
+helper, speed presets, history, download. Nara voices + voice clone need
+the server version below (models too large for a static page).
+
 ## Deploy (Render)
 `render.yaml` is included: build installs deps + downloads Thazin,
 start runs uvicorn on `$PORT`. Add more voices by changing the build command
