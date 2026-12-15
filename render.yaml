@@ -3,7 +3,7 @@ services:
     name: burma-voice-app
     runtime: python
     plan: free
-    buildCommand: pip install -r requirements.txt && python scripts/download_models.py --all
+    buildCommand: pip install -r requirements.txt && python scripts/download_models.py --all --clone
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     envVars:
       - key: GEMINI_TTS_MODEL
