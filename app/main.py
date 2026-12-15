@@ -14,7 +14,7 @@ app = FastAPI(title="Burma Voice App · NLO")
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "nara_voices": engines.nara_available(),
+    return {"ok": True, "version": 3, "nara_voices": engines.nara_available(),
             "clone": clone_available(),
             "gemini_model": os.environ.get("GEMINI_TTS_MODEL","gemini-3.8-flash-tts")}
 

@@ -37,7 +37,7 @@ def numbers_to_words(text:str)->str:
 RESPELL = {"ကျွန်မ":"ကျမ","ကျွန်တော်":"ကျနော်","သူငယ်ချင်း":"သယ်ငယ်ချင်း",
            "ညီမလေး":"ညီမှလေး","ဒဿဂိရိ":"ဒတ်သဂိရိ","ဒဿရထ":"ဒတ်သရထ",
            "အမေ":"အမေး"}
-LATIN_HINT = {"video":"ဗီဒီယို","like":"လိုက်","share":"ရှဲ","follow":"ဖော်လို",
+LATIN_HINT = {"video":"ဗီဒီယို","clone":"ကလုန်း","app":"အက်ပ်","online":"အွန်လိုင်း","offline":"အော့ဖ်လိုင်း","like":"လိုက်","share":"ရှဲ","follow":"ဖော်လို",
               "comment":"ကွန်မန့်","live":"လိုက်(ဗ်)","online":"အွန်လိုင်း"}
 
 def spoken_form(text:str, respell:bool=True, numbers:bool=True, latin:bool=True)->str:
