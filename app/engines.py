@@ -20,6 +20,77 @@ def wav_bytes(audio: np.ndarray, sr: int) -> bytes:
 def pcm_to_audio(data: bytes) -> np.ndarray:
     return np.frombuffer(data, dtype=np.int16).astype(np.float32)/32768
 
+def _burst_trim(a: np.ndarray, sr: int) -> np.ndarray:
+    """Generation-stage Gemini tail-burst («ချိချိ» hiss) removal.
+
+    Raw Gemini TTS ends with a detached flat loud high-ZCR hiss segment
+    after the speech decay. Detect that shape (100-240ms sustained loud
+    noise-like final segment, detached by gap/abrupt jump), cut at its
+    onset, fade out, append 80ms silence, and verify the file ends in
+    silence (last 50ms < -40dB) before it ever reaches the user."""
+    a = np.asarray(a, dtype=np.float32).copy()
+    if len(a) >= sr * 0.3:
+        win = int(sr * 0.01); n = len(a) // win
+        db = np.empty(n); zcr = np.empty(n); hf = np.empty(n)
+        freqs = np.fft.rfftfreq(win, 1 / sr)
+        for i in range(n):
+            seg = a[i*win:(i+1)*win].astype(np.float64)
+            db[i] = 20 * np.log10(np.sqrt(np.mean(seg**2)) + 1e-12)
+            zcr[i] = np.mean(np.abs(np.diff(np.sign(seg))) > 0)
+            spec = np.abs(np.fft.rfft(seg * np.hanning(len(seg)))) ** 2
+            hf[i] = spec[freqs > 6000].sum() / (spec.sum() + 1e-20)
+        loud = np.where(db > -45)[0]
+        if len(loud):
+            end = loud[-1]
+            for i in range(max(5, end - 38), end - 8):
+                dur = end - i + 1
+                if dur < 10 or dur > 24 or db[i] < -28:
+                    continue
+                core = np.arange(i, max(i + 1, end - 2))
+                core = core[db[core] > -60]
+                if len(core) < 8 or np.median(db[core]) < -24:
+                    continue
+                if np.std(db[core]) > 6.0:
+                    continue
+                if not (np.median(zcr[core]) > 0.06 or np.median(hf[core]) > 0.08):
+                    continue
+                if np.mean(db[core] > -26) < 0.7:
+                    continue
+                prev = np.median(db[max(0, i - 5):i])
+                jump = db[i] - np.median(db[i - 3:i])
+                zero_inside = np.any(db[i:end + 1] < -100)
+                if not (jump > 10 or prev < db[i] - 14 or zero_inside):
+                    continue
+                if prev > db[i] - 8 and not zero_inside:
+                    continue
+                med = np.median(db[core]); j = i
+                while j < end - 10 and db[j] < med - 8:
+                    j += 1
+                a = a[:j * win]
+                break
+            # trim trailing near-silence hiss
+            win2 = int(sr * 0.01); n2 = len(a) // win2
+            if n2:
+                db2 = np.array([20*np.log10(np.sqrt(np.mean(
+                    a[k*win2:(k+1)*win2].astype(np.float64)**2)) + 1e-12)
+                    for k in range(n2)])
+                loud2 = np.where(db2 > -45)[0]
+                if len(loud2):
+                    a = a[:min(len(a), (loud2[-1] + 3) * win2)]
+    head = a[:int(sr * 0.01)]
+    if len(head) and np.max(np.abs(head)) > 0.05:
+        fi = int(sr * 0.01)
+        a[:fi] *= np.linspace(0, 1, fi, dtype=np.float32)
+    fo = min(len(a), int(sr * 0.04))
+    if fo:
+        a[-fo:] *= np.linspace(1, 0, fo, dtype=np.float32)
+    a = np.concatenate([a, np.zeros(int(sr * 0.08), dtype=np.float32)])
+    tail = a[-int(sr * 0.05):].astype(np.float64)
+    tail_db = 20 * np.log10(np.sqrt(np.mean(tail**2)) + 1e-12)
+    if tail_db >= -40:
+        raise RuntimeError("Gemini audio tail not silent after burst trim")
+    return a
+
 async def edge_tts(text: str, voice: str, speed: float) -> tuple[bytes,str]:
     import edge_tts
     rate = f"{int(round((speed-1)*100)):+d}%"
@@ -46,7 +117,8 @@ async def gemini_tts(text: str, voice: str, api_key: str) -> tuple[bytes,str]:
         data = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
     except Exception:
         raise RuntimeError("Gemini returned no audio")
-    return wav_bytes(pcm_to_audio(base64.b64decode(data)), 24000), "audio/wav"
+    audio = _burst_trim(pcm_to_audio(base64.b64decode(data)), 24000)
+    return wav_bytes(audio, 24000), "audio/wav"
 
 def nara_available() -> list[str]:
     return [v for v in NARA_VOICES if (MODELS/"nara"/NARA_VOICES[v]/"encoder.onnx").exists()]
