@@ -63,44 +63,59 @@ def nara_tts(text: str, voice: str, speed: float) -> tuple[np.ndarray,int]:
 # One heavy ONNX job at a time: two children would OOM a 512MB host.
 _HEAVY_LOCK = asyncio.Lock()
 
+async def _run_worker(job: dict) -> bytes:
+    """One short-lived worker subprocess; WAV bytes on stdout."""
+    import json, os, sys
+    env = {**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
+           "MKL_NUM_THREADS": "1", "MALLOC_ARENA_MAX": "2"}
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-m", "app.worker",
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE, cwd=str(ROOT), env=env)
+    try:
+        out, err = await asyncio.wait_for(
+            proc.communicate(json.dumps(job).encode()), timeout=600)
+    except asyncio.TimeoutError:
+        proc.kill()
+        raise RuntimeError("အသံထုတ်တာ ကြာလွန်းလို့ ရပ်လိုက်တယ် — စာတိုတို ခွဲပို့ကြည့်ပါ")
+    if proc.returncode != 0:
+        msg = err.decode("utf-8", "replace").strip().splitlines()
+        raise RuntimeError(msg[-1] if msg else "Nara/Clone synthesis failed")
+    return out
+
 async def _heavy_tts(engine: str, voice: str, text: str, speed: float,
                      ref_wav: bytes | None) -> tuple[bytes, str]:
-    """Run Nara/Clone in a short-lived subprocess (memory returns to OS)."""
-    import json, os, sys, tempfile
+    """Nara (+Clone) as sequential one-shot subprocesses.
+
+    Clone is split extract -> color so no process holds Nara weights
+    and OpenVoice weights together; each child peaks ~260MB and exits,
+    returning memory to the OS. Parent + one child < 512MB.
+    """
+    import os, tempfile
     if engine == "clone" and not ref_wav:
         raise ValueError("Clone အတွက် reference အသံဖိုင် အရင် တင်ပေးပါ")
     if not nara_available():
         raise RuntimeError("Nara model not downloaded: run scripts/download_models.py")
-    ref_path = None
-    try:
-        if ref_wav:
-            fd, ref_path = tempfile.mkstemp(suffix=".wav")
-            with os.fdopen(fd, "wb") as f:
-                f.write(ref_wav)
-        job = json.dumps({"engine": engine, "voice": voice, "text": text,
-                          "speed": speed, "ref_path": ref_path}).encode()
-        env = {**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
-               "MKL_NUM_THREADS": "1", "MALLOC_ARENA_MAX": "2"}
-        async with _HEAVY_LOCK:
-            proc = await asyncio.create_subprocess_exec(
-                sys.executable, "-m", "app.worker",
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                cwd=str(ROOT), env=env)
-            try:
-                out, err = await asyncio.wait_for(proc.communicate(job), timeout=600)
-            except asyncio.TimeoutError:
-                proc.kill()
-                raise RuntimeError("အသံထုတ်တာ ကြာလွန်းလို့ ရပ်လိုက်တယ် — စာတိုတို ခွဲပို့ကြည့်ပါ")
-        if proc.returncode != 0 or len(out) < 1000:
-            msg = err.decode("utf-8", "replace").strip().splitlines()
-            raise RuntimeError(msg[-1] if msg else "Nara/Clone synthesis failed")
+    async with _HEAVY_LOCK:
+        wav = await _run_worker({"mode": "nara", "voice": voice,
+                                 "text": text, "speed": speed})
+        if len(wav) < 1000:
+            raise RuntimeError("Nara synthesis failed")
+        if engine != "clone":
+            return wav, "audio/wav"
+        with tempfile.TemporaryDirectory() as td:
+            base_path = os.path.join(td, "base.wav")
+            ref_path = os.path.join(td, "ref.wav")
+            emb_path = os.path.join(td, "emb.npz")
+            with open(base_path, "wb") as f: f.write(wav)
+            with open(ref_path, "wb") as f: f.write(ref_wav)
+            await _run_worker({"mode": "extract", "base_path": base_path,
+                               "ref_path": ref_path, "emb_path": emb_path})
+            out = await _run_worker({"mode": "color", "base_path": base_path,
+                                     "emb_path": emb_path})
+        if len(out) < 1000:
+            raise RuntimeError("Clone synthesis failed")
         return out, "audio/wav"
-    finally:
-        if ref_path:
-            try: os.unlink(ref_path)
-            except OSError: pass
 
 async def synthesize(engine: str, voice: str, text: str, speed: float,
                      api_key: str | None, ref_wav: bytes | None) -> tuple[bytes,str]:

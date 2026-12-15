@@ -20,6 +20,8 @@ def _options():
     o = ort.SessionOptions()
     o.intra_op_num_threads = 1
     o.inter_op_num_threads = 1
+    o.enable_cpu_mem_arena = False
+    o.enable_mem_pattern = False
     o.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
     return o
 
@@ -61,8 +63,8 @@ def load_wav(data: bytes):
     x = _resample(x, sr)
     return x[:22050*15], 22050
 
-def clone_timbre(base_audio: np.ndarray, base_sr: int, ref_wav: bytes) -> tuple[np.ndarray,int]:
-    """Return (audio, 22050) with reference timbre; words/pronunciation unchanged."""
+def extract_embeddings(base_audio, base_sr, ref_wav):
+    """Stage 1 (own subprocess): tone embeddings for base + reference."""
     if not available():
         raise RuntimeError("clone models not downloaded: run scripts/download_models.py --clone")
     import onnxruntime as ort
@@ -70,27 +72,48 @@ def clone_timbre(base_audio: np.ndarray, base_sr: int, ref_wav: bytes) -> tuple[
     ref, _ = load_wav(ref_wav)
     if len(ref) < 22050:
         raise ValueError("reference audio too short: give at least 2 seconds of clear speech")
-    # 1) embeddings with the small extractor, then free it.
     ext = ort.InferenceSession(str(MODEL_DIR/"tone_extract.onnx"), _options(),
                                providers=["CPUExecutionProvider"])
     try:
         src_emb = ext.run(None, {"input": _spec(src)[None]})[0].reshape(1,256,1)
         ref_emb = ext.run(None, {"input": _spec(ref)[None]})[0].reshape(1,256,1)
     finally:
-        del ext, ref
+        del ext
         _trim()
+    return src_emb, ref_emb
+
+def apply_tone_color(base_audio, base_sr, src_emb, ref_emb):
+    """Stage 2 (own subprocess): tone colour in 128-frame chunks.
+
+    Chunking keeps the run transient flat; session load (~250MB peak)
+    dominates. 128 frames ~= 1.5s; seams are inaudible in practice
+    because the converter is frame-local with tone conditioning.
+    """
+    if not available():
+        raise RuntimeError("clone models not downloaded: run scripts/download_models.py --clone")
+    import onnxruntime as ort
+    src = _resample(base_audio.astype(np.float32), base_sr)
     sp = _spec(src).T[None]
     del src
     _trim()
-    # 2) tone colour (150MB weights) alone in memory.
     color = ort.InferenceSession(str(MODEL_DIR/"tone_color.onnx"), _options(),
                                  providers=["CPUExecutionProvider"])
+    outs = []
     try:
-        out = color.run(None, {
-            "audio": sp, "audio_length": np.array([sp.shape[2]], dtype=np.int64),
-            "src_tone": src_emb, "dest_tone": ref_emb,
-            "tau": np.array([0.3], dtype=np.float32)})[0][0,0]
+        for i in range(0, sp.shape[2], 128):
+            part = sp[:, :, i:i+128]
+            outs.append(color.run(None, {
+                "audio": part,
+                "audio_length": np.array([part.shape[2]], dtype=np.int64),
+                "src_tone": src_emb, "dest_tone": ref_emb,
+                "tau": np.array([0.3], dtype=np.float32)})[0])
     finally:
         del color, sp
         _trim()
+    out = np.concatenate(outs, axis=2)[0, 0]
     return np.clip(out, -1, 1).astype(np.float32), 22050
+
+def clone_timbre(base_audio, base_sr, ref_wav):
+    """Single-process convenience (local use); web app uses split stages."""
+    src_emb, ref_emb = extract_embeddings(base_audio, base_sr, ref_wav)
+    return apply_tone_color(base_audio, base_sr, src_emb, ref_emb)

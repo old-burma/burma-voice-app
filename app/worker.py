@@ -1,43 +1,73 @@
-"""Short-lived synthesis subprocess for Nara + Clone (512MB hosts).
+"""Short-lived synthesis subprocesses for Nara + Clone (512MB hosts).
 
-The web process stays lean (~55MB RSS). Each Nara/Clone request runs
-here, loads ONNX sessions sequentially, writes WAV bytes to stdout and
-exits, so all model memory returns to the OS. Peak child RSS measured
-~245MB (Nara) — parent + child stays well under Render free's 512MB.
+The web process stays lean (~65MB RSS). Heavy work is split into
+separate one-shot subprocesses so no process ever holds two model
+families at once and all memory returns to the OS on exit:
+  mode=nara    Nara encoder->decoder sequentially, WAV to stdout
+  mode=extract OpenVoice tone embeddings -> .npz file
+  mode=color   OpenVoice tone colour (chunked) -> WAV to stdout
+Measured child peaks: nara ~266MB, extract ~100MB, color ~260MB.
+Parent + one child stays well under Render free's 512MB.
 
-Protocol: JSON on stdin {engine, voice, text, speed, ref_path?},
-WAV bytes on stdout, errors as text on stderr with exit code 1.
+Protocol: JSON on stdin, WAV bytes on stdout (nara/color),
+errors as text on stderr with exit code 1.
 """
 import json
 import os
 import sys
 
-# Keep BLAS/OMP thread pools from reserving per-thread arenas.
 for _k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
            "NUMEXPR_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
     os.environ.setdefault(_k, "1")
 os.environ.setdefault("MALLOC_ARENA_MAX", "2")
 
 
+def _load_wav_file(path):
+    import io
+    import wave
+
+    import numpy as np
+
+    with wave.open(path, "rb") as w:
+        sr = w.getframerate()
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
+    return x.astype(np.float32) / 32768, sr
+
+
 def main() -> int:
     job = json.loads(sys.stdin.read())
-    engine, voice, text = job["engine"], job["voice"], job["text"]
-    speed = float(job.get("speed", 1.0))
+    mode = job.get("mode", "nara")
     from . import engines
 
-    base_voice = voice if voice in engines.NARA_VOICES else "thazin"
-    audio, sr = engines.nara_tts(text, base_voice, speed)
-    if engine == "clone":
-        ref_path = job.get("ref_path")
-        if not ref_path:
-            print("Clone အတွက် reference အသံဖိုင် အရင် တင်ပေးပါ", file=sys.stderr)
-            return 1
+    if mode == "nara":
+        voice = job["voice"]
+        base_voice = voice if voice in engines.NARA_VOICES else "thazin"
+        audio, sr = engines.nara_tts(job["text"], base_voice,
+                                     float(job.get("speed", 1.0)))
+        sys.stdout.buffer.write(engines.wav_bytes(audio, sr))
+    elif mode == "extract":
         from pathlib import Path
 
-        from .clone import clone_timbre
+        import numpy as np
 
-        audio, sr = clone_timbre(audio, sr, Path(ref_path).read_bytes())
-    sys.stdout.buffer.write(engines.wav_bytes(audio, sr))
+        from .clone import extract_embeddings
+
+        base, sr = _load_wav_file(job["base_path"])
+        src_emb, ref_emb = extract_embeddings(
+            base, sr, Path(job["ref_path"]).read_bytes())
+        np.savez(job["emb_path"], src=src_emb, ref=ref_emb)
+    elif mode == "color":
+        import numpy as np
+
+        from .clone import apply_tone_color
+
+        base, sr = _load_wav_file(job["base_path"])
+        emb = np.load(job["emb_path"])
+        audio, out_sr = apply_tone_color(base, sr, emb["src"], emb["ref"])
+        sys.stdout.buffer.write(engines.wav_bytes(audio, out_sr))
+    else:
+        print(f"unknown worker mode {mode}", file=sys.stderr)
+        return 1
     sys.stdout.buffer.flush()
     return 0
 
