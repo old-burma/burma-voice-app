@@ -56,7 +56,7 @@ def load_wav(data: bytes):
     if sw == 2: x = np.frombuffer(raw, dtype=np.int16).astype(np.float32)/32768
     elif sw == 4: x = np.frombuffer(raw, dtype=np.int32).astype(np.float32)/2**31
     elif sw == 1: x = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32)-128)/128
-    else: raise ValueError("reference must be 8/16/32-bit WAV")
+    else: raise ValueError("reference အသံဖိုင်ကို ဖတ်လို့မရဘူး — WAV/MP3/M4A ဖိုင် တင်ပါ")
     if ch > 1: x = x.reshape(-1, ch).mean(axis=1)
     # Cap reference at 15s: embedding needs only a few seconds, and a
     # long upload must not blow the 512MB budget in _spec.
@@ -71,7 +71,7 @@ def extract_embeddings(base_audio, base_sr, ref_wav):
     src = _resample(base_audio.astype(np.float32), base_sr)
     ref, _ = load_wav(ref_wav)
     if len(ref) < 22050:
-        raise ValueError("reference audio too short: give at least 2 seconds of clear speech")
+        raise ValueError("reference အသံ တိုလွန်းတယ် — ရှင်းရှင်းလင်းလင်း ပြောထားတာ ၂ စက္ကန့်အထက် တင်ပါ")
     ext = ort.InferenceSession(str(MODEL_DIR/"tone_extract.onnx"), _options(),
                                providers=["CPUExecutionProvider"])
     try:

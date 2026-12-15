@@ -98,9 +98,15 @@ padding:7px 12px;font:inherit;font-size:var(--text-sm);cursor:pointer}
 <div class="row"><button class="pick" id="voicePick"><small>အသံ ရွေးပါ</small><b id="voiceName">Thiha</b></button></div>
 
 <div id="cloneBox" style="display:none">
-<label class="lbl">Clone reference အသံ (WAV, ၂ စက္ကန့်အထက်)</label>
-<div class="row"><input type="file" id="refFile" accept="audio/wav,audio/*">
-<span id="refName" style="color:var(--muted);font-size:var(--text-sm)">မတင်ရသေးဘူး</span></div></div>
+<label class="lbl">Clone reference အသံ (MP3/M4A/WAV/OGG, ၂ စက္ကန့်အထက်)</label>
+<div class="row"><input type="file" id="refFile" accept="audio/*,.mp3,.m4a,.aac,.ogg,.webm,.wav">
+<span id="refName" style="color:var(--muted);font-size:var(--text-sm)">မတင်ရသေးဘူး</span></div>
+<div id="refPreview" style="display:none;margin-top:10px">
+<p style="margin:0 0 6px;font-size:var(--text-sm)">🎧 တင်ထားတဲ့အသံ စမ်းနားထောင်ပါ
+<span id="refDur" style="color:var(--muted)"></span></p>
+<audio id="refPlayer" controls style="width:100%"></audio>
+<button type="button" id="refRemove" style="margin-top:8px">✕ ဖိုင်ဖယ်မယ် / အစားထိုးမယ်</button>
+</div></div>
 
 <label class="lbl">အမြန်နှုန်း</label>
 <div class="seg" id="presets">
@@ -179,7 +185,19 @@ document.querySelectorAll("#presets button").forEach(b=>b.onclick=()=>{
 document.querySelectorAll("#presets button").forEach(x=>x.classList.toggle("on",x===b));
 $("speed").value=b.dataset.s;$("speedVal").textContent=(+b.dataset.s).toFixed(2)+"×"});
 $("speed").oninput=e=>$("speedVal").textContent=(+e.target.value).toFixed(2)+"×";
-$("refFile").onchange=e=>$("refName").textContent=e.target.files[0]?.name||"မတင်ရသေးဘူး";
+let refUrl=null;
+$("refFile").onchange=e=>{const f=e.target.files[0];
+$("refName").textContent=f?f.name:"မတင်ရသေးဘူး";
+if(refUrl)URL.revokeObjectURL(refUrl);
+if(!f){$("refPreview").style.display="none";$("refPlayer").removeAttribute("src");return}
+refUrl=URL.createObjectURL(f);$("refPlayer").src=refUrl;
+$("refPreview").style.display="block";$("refDur").textContent=""};
+$("refPlayer").onloadedmetadata=e=>{const d=e.target.duration;
+if(isFinite(d))$("refDur").textContent="· "+d.toFixed(1)+" စက္ကန့်"};
+$("refRemove").onclick=()=>{$("refFile").value="";$("refName").textContent="မတင်ရသေးဘူး";
+$("refPlayer").pause();$("refPlayer").removeAttribute("src");
+$("refPreview").style.display="none";
+if(refUrl){URL.revokeObjectURL(refUrl);refUrl=null}};
 function say(m,err){$("status").textContent=m;$("status").className=err?"err":""}
 function chunks(t,limit=280){const parts=t.split(/(?<=[။.!?\n])\s*/).filter(Boolean);const out=[];let cur="";
 for(const p of parts){if(cur&&cur.length+1+p.length>limit){out.push(cur);cur=p}else cur=(cur+" "+p).trim()}

@@ -83,6 +83,48 @@ async def _run_worker(job: dict) -> bytes:
         raise RuntimeError(msg[-1] if msg else "Nara/Clone synthesis failed")
     return out
 
+def _ffmpeg_exe() -> str | None:
+    import shutil
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+async def _normalize_reference(data: bytes) -> bytes:
+    """Any phone audio (mp3/m4a/aac/ogg/webm/wav) -> mono WAV 22050, 15s cap.
+
+    ffmpeg runs as a small separate subprocess; the heavy ONNX stages
+    stay isolated exactly as before (512MB hosts).
+    """
+    import os, tempfile
+    exe = _ffmpeg_exe()
+    if not exe:
+        if data[:4] == b"RIFF":
+            return data
+        raise ValueError("reference အသံဖိုင်ကို ဖတ်လို့မရဘူး — WAV/MP3/M4A ဖိုင် တင်ပါ")
+    with tempfile.TemporaryDirectory() as td:
+        src = os.path.join(td, "ref_input")
+        with open(src, "wb") as f:
+            f.write(data)
+        proc = await asyncio.create_subprocess_exec(
+            exe, "-v", "error", "-y", "-i", src,
+            "-t", "15", "-ac", "1", "-ar", "22050",
+            "-c:a", "pcm_s16le", "-f", "wav", "pipe:1",
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        try:
+            out, _err = await asyncio.wait_for(proc.communicate(), timeout=60)
+        except asyncio.TimeoutError:
+            proc.kill()
+            raise ValueError("reference အသံဖိုင် ပြောင်းတာ ကြာလွန်းတယ် — ဖိုင်တိုတို တင်ပါ")
+    if proc.returncode != 0 or out[:4] != b"RIFF" or len(out) < 22050:
+        raise ValueError("reference အသံဖိုင်ကို ဖတ်လို့မရဘူး — WAV/MP3/M4A/OGG အသံဖိုင် "
+                         "(၂ စက္ကန့်အထက်) တင်ပါ")
+    return out
+
 async def _heavy_tts(engine: str, voice: str, text: str, speed: float,
                      ref_wav: bytes | None) -> tuple[bytes, str]:
     """Nara (+Clone) as sequential one-shot subprocesses.
@@ -94,6 +136,9 @@ async def _heavy_tts(engine: str, voice: str, text: str, speed: float,
     import os, tempfile
     if engine == "clone" and not ref_wav:
         raise ValueError("Clone အတွက် reference အသံဖိုင် အရင် တင်ပေးပါ")
+    if engine == "clone":
+        # Fail fast on a bad reference before the slow Nara stage.
+        ref_wav = await _normalize_reference(ref_wav)
     if not nara_available():
         raise RuntimeError("Nara model not downloaded: run scripts/download_models.py")
     async with _HEAVY_LOCK:

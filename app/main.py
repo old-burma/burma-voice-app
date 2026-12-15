@@ -14,7 +14,7 @@ app = FastAPI(title="Burma Voice App · NLO")
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version": 3, "nara_voices": engines.nara_available(),
+    return {"ok": True, "version": 4, "nara_voices": engines.nara_available(),
             "clone": clone_available(),
             "gemini_model": os.environ.get("GEMINI_TTS_MODEL","gemini-3.8-flash-tts")}
 
@@ -44,6 +44,8 @@ async def tts(engine: str = Form(...), voice: str = Form(...), text: str = Form(
     speed = min(1.5, max(0.5, speed))
     final = spoken_form(text) if spoken else text
     ref = await reference.read() if reference else None
+    if ref is not None and len(ref) > 25 * 1024 * 1024:
+        raise HTTPException(400, "reference အသံဖိုင် ကြီးလွန်းတယ် — 25MB အောက် ဖိုင်တင်ပါ")
     # long text: chunk and join WAV pieces server-side for nara/clone/gemini;
     # edge handles long text natively.
     try:
