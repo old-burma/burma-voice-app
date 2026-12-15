@@ -1,0 +1,14 @@
+{
+  "name": "Burma Voice App · NLO",
+  "short_name": "Burma Voice",
+  "description": "မြန်မာ အသံထုတ် app — Edge, Nara, Gemini, voice clone",
+  "lang": "my",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#101216",
+  "theme_color": "#101216",
+  "icons": [
+    {"src": "/public/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ]
+}

@@ -73,4 +73,12 @@ async def tts(engine: str = Form(...), voice: str = Form(...), text: str = Form(
 def index():
     return FileResponse(ROOT/"public"/"index.html")
 
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(ROOT/"public"/"sw.js", media_type="text/javascript")
+
+@app.get("/manifest.json")
+def manifest():
+    return FileResponse(ROOT/"public"/"manifest.json", media_type="application/manifest+json")
+
 app.mount("/public", StaticFiles(directory=ROOT/"public"), name="public")

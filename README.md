@@ -29,6 +29,17 @@ short_description: မြန်မာ အသံထုတ် — Edge, Nara, Gemi
   MP3/WAV download, history, sample texts
 - Liquid Glass silver + smoked UI, phone-first, bottom-sheet pickers
 
+## Online / Offline
+- **Online:** Hugging Face Space (Docker, port 7860) — all four engines.
+  GitHub Pages static version: Edge + Gemini (own key) in the browser.
+- **Offline:** install the web app as a PWA (manifest + service worker):
+  UI shell, history and the spoken-form helper open with no internet;
+  synthesis then needs network, OR run the full local version offline:
+  `bash scripts/run_local.sh` (downloads Nara Thazin + clone models once,
+  then Nara/clone work fully offline at http://localhost:7860).
+  Browser-only offline Nara synthesis is NOT implemented (190MB/voice
+  model + g2p port) — the UI labels this honestly instead of faking it.
+
 ## Run locally
 ```bash
 pip install -r requirements.txt

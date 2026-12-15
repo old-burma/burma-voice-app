@@ -2,6 +2,8 @@
 <html lang="my"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Burma Voice · NLO</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#101216">
 <meta name="description" content="မြန်မာ အသံထုတ် web app — Edge Thiha/Nilar free, Gemini ကိုယ့် key နဲ့။ NLO">
 <style>
 :root{--bg:#101216;--ink:#f4f6f8;--muted:#aeb6c0;--accent:#ffd740;--glass:rgba(255,255,255,.08);
@@ -120,6 +122,17 @@ Nara အသံ ၄ သံ + Voice Clone က server version မှာပဲ ရ�
 <section class="panel"><label class="lbl" style="margin-top:0">မှတ်တမ်း</label>
 <div class="hist" id="history"><span style="color:var(--muted);font-size:var(--text-sm)">မရှိသေးဘူး</span></div></section>
 
+
+<section class="panel"><label class="lbl" style="margin-top:0">Online / Offline</label>
+<p id="netStatus" style="margin:0 0 8px;font-size:var(--text-sm)">စစ်နေတယ်…</p>
+<p style="color:var(--muted);font-size:var(--text-sm);margin:0;line-height:1.7">
+<b>Online:</b> ဒီ web app ကနေ အသံအကုန် ထုတ်လို့ရတယ်။<br>
+<b>Offline:</b> app ကို ဖုန်းမှာ Install လုပ်ထားရင် UI၊ မှတ်တမ်း၊
+ပြောသလိုဖတ် helper က internet မရှိလည်း ပွင့်တယ်။
+အသံထုတ်တာကတော့ internet လိုတယ် — ဒါမှမဟုတ် ကိုယ့်စက်မှာ
+local version run ရင် Nara + Clone ကို offline အပြည့် သုံးလို့ရတယ်:<br>
+<code>bash scripts/run_local.sh</code> →
+<a href="https://github.com/old-burma/burma-voice-app" style="color:var(--accent)">repo</a></p></section>
 <footer style="color:var(--muted);font-size:var(--text-sm);text-align:center">
 NLO · Nara Mini v1 (Apache-2.0) · OpenVoice (MIT)</footer>
 </div>
@@ -238,6 +251,7 @@ return pcmWav(new Uint8Array(pcm.buffer),sr)}
 $("speak").onclick=async()=>{
 let text=$("text").value.trim();
 if(!text)return say("စာသား အရင် ရေးပေးပါ",1);
+if(!navigator.onLine)return say("Offline ဖြစ်နေတယ် — အသံထုတ်ဖို့ internet (သို့) local version (scripts/run_local.sh) လိုတယ်",1);
 if(engine==="gemini"&&!localStorage.getItem("geminiKey"))
 return say("Gemini key မထည့်ရသေးဘူး — Settings မှာ ကိုယ့် key ထည့်ပါ",1);
 if($("spoken").checked)text=spokenForm(text);
@@ -264,4 +278,10 @@ renderHistory();
 $("download").onclick=()=>{if(!lastBlob)return;const a=document.createElement("a");
 a.href=URL.createObjectURL(lastBlob);
 a.download="burma-voice."+(lastBlob.type.includes("mpeg")?"mp3":"wav");a.click()};
+
+// PWA: installable + offline UI shell
+if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{})}
+function netUI(){const on=navigator.onLine;const el=document.getElementById("netStatus");
+if(el)el.textContent=on?"🟢 Online — အသံထုတ်လို့ရတယ်":"🔴 Offline — UI/helper ပဲ ရတယ်၊ အသံထုတ်ဖို့ internet (သို့) local version လိုတယ်"}
+addEventListener("online",netUI);addEventListener("offline",netUI);netUI();
 </script></body></html>
