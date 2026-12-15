@@ -1,3 +1,15 @@
+---
+title: Burma Voice App
+emoji: 🎙️
+colorFrom: yellow
+colorTo: gray
+sdk: docker
+app_port: 7860
+pinned: false
+license: apache-2.0
+short_description: မြန်မာ အသံထုတ် — Edge, Nara, Gemini, voice clone · NLO
+---
+
 # Burma Voice App · NLO
 
 မြန်မာ အသံထုတ် web app — Burmese text-to-speech with four engines.

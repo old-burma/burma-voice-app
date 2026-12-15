@@ -1,0 +1,6 @@
+.git
+models
+screenshots
+docs
+__pycache__
+*.pyc
