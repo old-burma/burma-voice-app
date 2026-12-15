@@ -60,6 +60,48 @@ def nara_tts(text: str, voice: str, speed: float) -> tuple[np.ndarray,int]:
                                       model_dir=MODELS/"nara", speed=speed)
     return audio, 24000
 
+# One heavy ONNX job at a time: two children would OOM a 512MB host.
+_HEAVY_LOCK = asyncio.Lock()
+
+async def _heavy_tts(engine: str, voice: str, text: str, speed: float,
+                     ref_wav: bytes | None) -> tuple[bytes, str]:
+    """Run Nara/Clone in a short-lived subprocess (memory returns to OS)."""
+    import json, os, sys, tempfile
+    if engine == "clone" and not ref_wav:
+        raise ValueError("Clone အတွက် reference အသံဖိုင် အရင် တင်ပေးပါ")
+    if not nara_available():
+        raise RuntimeError("Nara model not downloaded: run scripts/download_models.py")
+    ref_path = None
+    try:
+        if ref_wav:
+            fd, ref_path = tempfile.mkstemp(suffix=".wav")
+            with os.fdopen(fd, "wb") as f:
+                f.write(ref_wav)
+        job = json.dumps({"engine": engine, "voice": voice, "text": text,
+                          "speed": speed, "ref_path": ref_path}).encode()
+        env = {**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
+               "MKL_NUM_THREADS": "1", "MALLOC_ARENA_MAX": "2"}
+        async with _HEAVY_LOCK:
+            proc = await asyncio.create_subprocess_exec(
+                sys.executable, "-m", "app.worker",
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                cwd=str(ROOT), env=env)
+            try:
+                out, err = await asyncio.wait_for(proc.communicate(job), timeout=600)
+            except asyncio.TimeoutError:
+                proc.kill()
+                raise RuntimeError("အသံထုတ်တာ ကြာလွန်းလို့ ရပ်လိုက်တယ် — စာတိုတို ခွဲပို့ကြည့်ပါ")
+        if proc.returncode != 0 or len(out) < 1000:
+            msg = err.decode("utf-8", "replace").strip().splitlines()
+            raise RuntimeError(msg[-1] if msg else "Nara/Clone synthesis failed")
+        return out, "audio/wav"
+    finally:
+        if ref_path:
+            try: os.unlink(ref_path)
+            except OSError: pass
+
 async def synthesize(engine: str, voice: str, text: str, speed: float,
                      api_key: str | None, ref_wav: bytes | None) -> tuple[bytes,str]:
     if engine == "edge":
@@ -68,11 +110,5 @@ async def synthesize(engine: str, voice: str, text: str, speed: float,
         if not api_key: raise ValueError("Gemini key မထည့်ရသေးဘူး — Settings မှာ ကိုယ့် API key ထည့်ပါ")
         return await gemini_tts(text, voice, api_key)
     if engine in ("nara","clone"):
-        base_voice = voice if voice in NARA_VOICES else "thazin"
-        audio, sr = await asyncio.to_thread(nara_tts, text, base_voice, speed)
-        if engine == "clone":
-            if not ref_wav: raise ValueError("Clone အတွက် reference အသံဖိုင် အရင် တင်ပေးပါ")
-            from .clone import clone_timbre
-            audio, sr = await asyncio.to_thread(clone_timbre, audio, sr, ref_wav)
-        return wav_bytes(audio, sr), "audio/wav"
+        return await _heavy_tts(engine, voice, text, speed, ref_wav)
     raise ValueError(f"unknown engine {engine}")

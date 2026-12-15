@@ -4,8 +4,12 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt && python scripts/download_models.py --all --clone
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
     envVars:
+      - key: MALLOC_ARENA_MAX
+        value: "2"
+      - key: OMP_NUM_THREADS
+        value: "1"
       - key: GEMINI_TTS_MODEL
         value: gemini-3.8-flash-tts
       # No owner API keys here. Gemini uses each user's own key from the browser.

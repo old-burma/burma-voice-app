@@ -75,42 +75,36 @@ def voices(model_dir: Path | None = None) -> list[str]:
     return names
 
 
-_SESSIONS: dict[tuple[str, int], tuple[ort.InferenceSession, ort.InferenceSession, dict]] = {}
-_SESSIONS_LOCK = threading.Lock()
+def low_mem_options(threads: int = 1):
+    """SessionOptions tuned for 512MB hosts (Render free).
+
+    Measured locally (Thazin, sequential encode->decode): peak RSS ~245MB
+    with BASIC graph optimization + 1 thread, vs ~377MB for the old
+    cached both-sessions/4-thread path and >600MB with graph
+    optimization disabled. Never cache sessions across voices.
+    """
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = max(1, min(2, int(threads)))
+    options.inter_op_num_threads = 1
+    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
+    return options
 
 
-def _sessions(model_folder: Path, threads: int):
-    """Return (encoder, decoder, metadata), loading the graphs once per voice."""
-    key = (str(Path(model_folder).resolve()), int(threads))
-    with _SESSIONS_LOCK:
-        cached = _SESSIONS.get(key)
-        if cached is not None:
-            return cached
-        metadata = json.loads(
-            (Path(model_folder) / "voice.json").read_text(encoding="utf-8")
-        )
-        options = ort.SessionOptions()
-        options.intra_op_num_threads = threads
-        options.inter_op_num_threads = 1
-        encoder = ort.InferenceSession(
-            str(Path(model_folder) / "encoder.onnx"),
-            options,
-            providers=["CPUExecutionProvider"],
-        )
-        decoder = ort.InferenceSession(
-            str(Path(model_folder) / "decoder.onnx"),
-            options,
-            providers=["CPUExecutionProvider"],
-        )
-        cached = (encoder, decoder, metadata)
-        _SESSIONS[key] = cached
-        return cached
+def _trim_heap() -> None:
+    import gc
+
+    gc.collect()
+    try:
+        import ctypes
+
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
 
 
 def clear_sessions() -> None:
-    """Drop cached ONNX sessions (useful for tests and long-lived workers)."""
-    with _SESSIONS_LOCK:
-        _SESSIONS.clear()
+    """Kept for API compatibility; sessions are no longer cached."""
+    _trim_heap()
 
 
 def synthesize(
@@ -148,56 +142,81 @@ def synthesize(
     if engine == "piper":
         raise ValueError(f"{folder} is not a Piper voice (no model.onnx)")
 
-    encoder, decoder, metadata = _sessions(model_folder, threads)
+    # Low-memory sequential path for 512MB hosts: load encoder, encode
+    # every piece, FREE the encoder, only then load the decoder. Holding
+    # both sessions (75MB + 107MB weights + arenas) OOM-killed Render free.
+    metadata = json.loads((folder / "voice.json").read_text(encoding="utf-8"))
     if normalize_numbers:
         text = normalize_for_tts(text)
         text = verbalize(text)
 
+    pieces = split_speech(text)
+    encoded = []
+    encoder = ort.InferenceSession(
+        str(folder / "encoder.onnx"), low_mem_options(threads),
+        providers=["CPUExecutionProvider"],
+    )
+    try:
+        for piece in pieces:
+            chars = phonemize(to_tokens(prepare_names(piece)))
+            tokens = [
+                metadata["vocab"][char]
+                for char in chars
+                if char in metadata["vocab"]
+            ]
+            if not tokens:
+                raise ValueError("a passage produced no phonemes")
+            if len(tokens) > 508:
+                raise ValueError("a passage exceeds the phoneme context limit")
+            index = int(
+                np.argmin(np.abs(np.asarray(metadata["centers"]) - len(tokens)))
+            )
+            style = np.asarray([metadata["styles"][index]], dtype=np.float32)
+            durations, prosody, encoded_text = encoder.run(
+                ["durations", "prosody", "text"],
+                {
+                    "tokens": np.asarray([[0, *tokens, 0]], dtype=np.int64),
+                    "style": style,
+                },
+            )
+            if durations.min() < 1 or not 1 <= durations.sum() <= 20000:
+                raise ValueError("invalid predicted duration")
+            scale = (
+                duration_scale
+                if duration_scale is not None
+                else float(metadata.get("duration_scale", 1.0))
+            )
+            if scale != 1.0:
+                durations = np.maximum(1, np.round(durations * scale)).astype(np.int64)
+            encoded.append((durations, prosody, encoded_text, style))
+    finally:
+        del encoder
+        _trim_heap()
+
     audio = []
-    for piece in split_speech(text):
-        chars = phonemize(to_tokens(prepare_names(piece)))
-        tokens = [
-            metadata["vocab"][char]
-            for char in chars
-            if char in metadata["vocab"]
-        ]
-        if not tokens:
-            raise ValueError("a passage produced no phonemes")
-        if len(tokens) > 508:
-            raise ValueError("a passage exceeds the phoneme context limit")
-        index = int(
-            np.argmin(np.abs(np.asarray(metadata["centers"]) - len(tokens)))
-        )
-        style = np.asarray([metadata["styles"][index]], dtype=np.float32)
-        durations, prosody, encoded_text = encoder.run(
-            ["durations", "prosody", "text"],
-            {
-                "tokens": np.asarray([[0, *tokens, 0]], dtype=np.int64),
-                "style": style,
-            },
-        )
-        if durations.min() < 1 or not 1 <= durations.sum() <= 20000:
-            raise ValueError("invalid predicted duration")
-        scale = (
-            duration_scale
-            if duration_scale is not None
-            else float(metadata.get("duration_scale", 1.0))
-        )
-        if scale != 1.0:
-            durations = np.maximum(1, np.round(durations * scale)).astype(np.int64)
-        samples = decoder.run(
-            None,
-            {
-                "prosody": np.repeat(prosody, durations[0], axis=2),
-                "text": np.repeat(encoded_text, durations[0], axis=2),
-                "style": style,
-            },
-        )[0].reshape(-1)
-        if samples.size < 2400 or not np.isfinite(samples).all():
-            raise ValueError("the model produced invalid audio")
-        if audio:
-            audio.append(np.zeros(4800, dtype=np.float32))
-        audio.append(samples.astype(np.float32))
+    decoder = ort.InferenceSession(
+        str(folder / "decoder.onnx"), low_mem_options(threads),
+        providers=["CPUExecutionProvider"],
+    )
+    try:
+        for durations, prosody, encoded_text, style in encoded:
+            samples = decoder.run(
+                None,
+                {
+                    "prosody": np.repeat(prosody, durations[0], axis=2),
+                    "text": np.repeat(encoded_text, durations[0], axis=2),
+                    "style": style,
+                },
+            )[0].reshape(-1)
+            if samples.size < 2400 or not np.isfinite(samples).all():
+                raise ValueError("the model produced invalid audio")
+            if audio:
+                audio.append(np.zeros(4800, dtype=np.float32))
+            audio.append(samples.astype(np.float32))
+    finally:
+        del decoder
+        encoded.clear()
+        _trim_heap()
     merged = np.clip(np.concatenate(audio), -1, 1)
     shift = float(metadata.get("pitch_shift", 0.0))
     if shift:
